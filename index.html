@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel de Tarefas</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1e293b, var(--bg));
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .app {
+      width: 100%;
+      max-width: 620px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    p { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
+    form { display: flex; gap: 10px; margin-bottom: 18px; }
+    input {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 16px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-add { background: var(--accent); color: #0f172a; }
+    .btn-toggle { background: #334155; color: var(--text); padding: 8px 12px; }
+    .btn-del { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 8px 12px; }
+    ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .meta { display: flex; flex-direction: column; gap: 2px; }
+    .titulo.done { text-decoration: line-through; color: var(--muted); }
+    .badge { font-size: 0.78rem; color: var(--muted); }
+    .actions { display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>Painel de Tarefas</h1>
+    <p>Conectado direto ao seu FastAPI + <code>estudos.db</code></p>
+
+    <form id="form-tarefa">
+      <input id="titulo" type="text" placeholder="Nova tarefa..." required />
+      <button class="btn-add" type="submit">Adicionar</button>
+    </form>
+
+    <ul id="lista"></ul>
+    <hr style="border: 0; border-top: 1px solid var(--border); margin: 24px 0;" />
+
+    <h2>Entregas da Facul</h2>
+    <p>Conectado a <code>/entregas</code> no <code>estudos.db</code></p>
+
+    <form id="form-entrega" style="flex-wrap: wrap;">
+      <input id="disciplina" type="text" placeholder="Disciplina (ex.: Banco de Dados)" required />
+      <input id="titulo-entrega" type="text" placeholder="Título da entrega" required />
+      <input id="prazo" type="date" />
+      <button class="btn-add" type="submit">Salvar entrega</button>
+    </form>
+
+    <div style="display: flex; gap: 8px; margin-bottom: 14px;">
+      <button class="btn-toggle" type="button" onclick="carregarEntregas('')">Todas</button>
+      <button class="btn-toggle" type="button" onclick="carregarEntregas('Pendente')">Pendentes</button>
+      <button class="btn-toggle" type="button" onclick="carregarEntregas('Entregue')">Entregues</button>
+    </div>
+
+    <ul id="lista-entregas"></ul>
+  </main>
+
+  <script>
+    const listaEl = document.getElementById("lista");
+    const formEl = document.getElementById("form-tarefa");
+    const tituloEl = document.getElementById("titulo");
+
+    async function carregar() {
+      const res = await fetch("/tarefas");
+      const dados = await res.json();
+      listaEl.innerHTML = dados.map(t => `
+        <li>
+          <div class="meta">
+            <span class="titulo ${t.concluida ? "done" : ""}">${t.titulo}</span>
+            <span class="badge">#${t.id} • ${t.concluida ? "Concluída" : "Pendente"}</span>
+          </div>
+          <div class="actions">
+            <button class="btn-toggle" onclick="alternar(${t.id}, ${t.concluida})">
+              ${t.concluida ? "Reabrir" : "Concluir"}
+            </button>
+            <button class="btn-del" onclick="remover(${t.id})">Excluir</button>
+          </div>
+        </li>
+      `).join("");
+    }
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const titulo = tituloEl.value.trim();
+      if (!titulo) return;
+      await fetch("/tarefas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ titulo, concluida: 0 })
+      });
+      tituloEl.value = "";
+      carregar();
+    });
+
+    async function alternar(id, atual) {
+      await fetch(`/tarefas/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ concluida: atual ? 0 : 1 })
+      });
+      carregar();
+    }
+
+    async function remover(id) {
+      await fetch(`/tarefas/${id}`, { method: "DELETE" });
+      carregar();
+    }
+
+    carregar();
+
+    const listaEntregasEl = document.getElementById("lista-entregas");
+    const formEntregaEl = document.getElementById("form-entrega");
+    let filtroAtual = "";
+
+    async function carregarEntregas(status = filtroAtual) {
+      filtroAtual = status;
+      const url = status ? `/entregas?status=${encodeURIComponent(status)}` : "/entregas";
+      const res = await fetch(url);
+      const dados = await res.json();
+
+      listaEntregasEl.innerHTML = dados.map(e => `
+        <li>
+          <div class="meta">
+            <span class="titulo ${e.status === "Entregue" ? "done" : ""}">${e.disciplina} — ${e.titulo}</span>
+            <span class="badge">#${e.id} • ${e.status}${e.prazo ? ` • Prazo: ${e.prazo}` : ""}</span>
+          </div>
+          <div class="actions">
+            <button class="btn-toggle" onclick="alternarEntrega(${e.id}, '${e.status}')">
+              ${e.status === "Entregue" ? "Reabrir" : "Marcar entregue"}
+            </button>
+            <button class="btn-del" onclick="removerEntrega(${e.id})">Excluir</button>
+          </div>
+        </li>
+      `).join("");
+    }
+
+    formEntregaEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const disciplina = document.getElementById("disciplina").value.trim();
+      const titulo = document.getElementById("titulo-entrega").value.trim();
+      const prazo = document.getElementById("prazo").value || null;
+      if (!disciplina || !titulo) return;
+
+      await fetch("/entregas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disciplina, titulo, prazo, status: "Pendente" })
+      });
+
+      formEntregaEl.reset();
+      carregarEntregas();
+    });
+
+    async function alternarEntrega(id, atual) {
+      const proximo = atual === "Entregue" ? "Pendente" : "Entregue";
+      await fetch(`/entregas/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: proximo })
+      });
+      carregarEntregas();
+    }
+
+    async function removerEntrega(id) {
+      await fetch(`/entregas/${id}`, { method: "DELETE" });
+      carregarEntregas();
+    }
+
+    carregarEntregas();
+  </script>
+</body>
+</html>
